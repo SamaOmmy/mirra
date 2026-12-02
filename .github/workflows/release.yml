@@ -58,17 +58,21 @@ jobs:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
+          $keystore = Join-Path $env:RUNNER_TEMP 'release.keystore'
+          $passwordFile = Join-Path $env:RUNNER_TEMP 'pass.txt'
           if ($env:KEYSTORE_B64) {
-            [IO.File]::WriteAllBytes("$env:RUNNER_TEMP/release.keystore", [Convert]::FromBase64String($env:KEYSTORE_B64))
-            Set-Content -NoNewline "$env:RUNNER_TEMP/pass.txt" $env:KEYSTORE_PASS
+            if (-not $env:KEYSTORE_PASS) { throw 'ANDROID_KEYSTORE_PASSWORD is missing' }
+            [IO.File]::WriteAllBytes($keystore, [Convert]::FromBase64String($env:KEYSTORE_B64))
+            [IO.File]::WriteAllText($passwordFile, $env:KEYSTORE_PASS)
           } else {
-            keytool -genkeypair -keystore "$env:RUNNER_TEMP/release.keystore" -storepass throwaway -keypass throwaway `
+            keytool -genkeypair -keystore $keystore -storepass throwaway -keypass throwaway `
               -alias samantha -keyalg RSA -keysize 2048 -validity 30 -dname "CN=test build"
-            Set-Content -NoNewline "$env:RUNNER_TEMP/pass.txt" "throwaway"
+            if ($LASTEXITCODE -ne 0) { throw 'Could not generate the test signing key' }
+            [IO.File]::WriteAllText($passwordFile, 'throwaway')
           }
           python -m venv .venv
           .venv/Scripts/python -m pip install -e . pyinstaller
-          ./packaging/build-release.ps1 -Keystore "$env:RUNNER_TEMP/release.keystore" -PasswordFile "$env:RUNNER_TEMP/pass.txt"
+          ./packaging/build-release.ps1 -Keystore $keystore -PasswordFile $passwordFile
       - uses: actions/upload-artifact@v4
         if: steps.key.outputs.build == 'true'
         with:

@@ -18,10 +18,10 @@ import time
 import tkinter as tk
 import webbrowser
 from pathlib import Path
-from tkinter import font as tkfont
 
 import customtkinter as ctk
 import qrcode
+from customtkinter.windows.widgets.core_rendering import DrawEngine
 from PIL import Image
 
 from . import __version__, autostart, config, proc, shortcuts, tailscale, transfer, updater
@@ -36,31 +36,20 @@ LOCK_NAME = r"Local\MirraWindow"
 ASSETS = Path(__file__).resolve().parent / "assets"
 
 # Every color is (light mode, dark mode); CustomTkinter picks one by the appearance (Settings > Appearance).
-BG, SIDE = ("#f5f6fa", "#0b0d12"), ("#eceef5", "#0e1118")
-CARD, CARD2, LINE = ("#ffffff", "#141721"), ("#eef0f7", "#1c2030"), ("#dde1eb", "#262b3a")
-TEXT, MUTED = ("#151926", "#f1f3f8"), ("#5c6477", "#8e96a8")
-ACCENT, ACCENT_HI, CYAN = ("#6a4cf5", "#7c5cff"), ("#7a5ff7", "#8f74ff"), ("#0b8ea6", "#22d3ee")
-OK, WARN, BAD = ("#0f9b6c", "#34d399"), ("#b4690e", "#fbbf24"), ("#d92d2d", "#f87171")
-HOVER, DANGER_BG, DANGER_HOVER = ("#e3e6f0", "#262b3e"), ("#fde8e8", "#3a1d22"), ("#fbd5d5", "#4a242b")
-HERO = ("#4b32d6", "#241a66")
+BG, SIDE = ("#f0f5f3", "#10201e"), ("#ffffff", "#162b28")
+CARD, CARD2, LINE = ("#ffffff", "#182e2b"), ("#e6f1ec", "#213b37"), ("#c5d9ce", "#38544f")
+TEXT, MUTED = ("#122e28", "#f2faf6"), ("#47605a", "#abc4bd")
+ACCENT, ACCENT_HI, CYAN = ("#00695b", "#067368"), ("#005348", "#095f55"), ("#00695b", "#78e2c8")
+OK, WARN, BAD = ("#16734f", "#72e5ae"), ("#885908", "#ffd47a"), ("#a72c34", "#ffacac")
+HOVER, DANGER_BG, DANGER_HOVER = ("#d9eae2", "#304c46"), ("#ffebeb", "#47292c"), ("#ffdbdb", "#573237")
+HERO = ("#104d44", "#174a42")
 SWITCH_OFF, KNOB, KNOB_HOVER = ("#c9cdd8", "#3a3f4b"), ("#3d4252", "#ffffff"), ("#2a2e3a", "#e8e8f0")
 THEMES = {"System": "system", "Light": "light", "Dark": "dark"}
 FONT = "Segoe UI"
-# Windows' own icon font (Windows 11, else Windows 10)
-ICONS = {"home": "", "phone": "", "settings": "", "check": "", "sound": "",
-         "update": "", "lock": "", "web": "", "info": "", "power": ""}
 
 
 def font(size=13, weight="normal"):
     return ctk.CTkFont(family=FONT, size=size, weight=weight)
-
-
-def icon_font(root) -> str | None:
-    families = set(tkfont.families(root))
-    for name in ("Segoe Fluent Icons", "Segoe MDL2 Assets"):
-        if name in families:
-            return name
-    return None
 
 
 def label(parent, text="", size=13, color=TEXT, weight="normal", wrap=0, **kw):
@@ -94,7 +83,7 @@ def switch(parent, command, text=""):
 
 
 def qr_image(text: str, size: int) -> ctk.CTkImage:
-    qr = qrcode.QRCode(border=2, box_size=10, error_correction=qrcode.constants.ERROR_CORRECT_M)
+    qr = qrcode.QRCode(border=4, box_size=10, error_correction=qrcode.constants.ERROR_CORRECT_M)
     qr.add_data(text)
     qr.make(fit=True)
     img = qr.make_image(fill_color="#0b0d12", back_color="white").get_image().convert("RGB")
@@ -189,7 +178,6 @@ class App:
         self.offered = ""          # the version already offered in a pop-up
         self.busy = ""             # what a long action is doing right now ("" when idle)
         self.phone_window = None
-        self.icons = icon_font(root)
         self.seen: dict = {}       # the newest file / notification from the phone already announced, by kind
         self.prefs = load_window_prefs()
 
@@ -207,25 +195,20 @@ class App:
             except tk.TclError:
                 pass
 
-        side = ctk.CTkFrame(root, fg_color=SIDE, corner_radius=0, width=236)
-        side.pack(side="left", fill="y")
-        side.pack_propagate(False)
-        brand = ctk.CTkFrame(side, fg_color="transparent")
-        brand.pack(anchor="w", padx=22, pady=(26, 30))
+        header = ctk.CTkFrame(root, fg_color=SIDE, corner_radius=0)
+        header.pack(fill="x")
         logo = Image.open(ASSETS / "mirra-256.png")
-        ctk.CTkLabel(brand, text="", image=ctk.CTkImage(logo, logo, size=(42, 42))).pack(side="left")
-        names = ctk.CTkFrame(brand, fg_color="transparent")
-        names.pack(side="left", padx=12)
-        label(names, "Mirra", 22, weight="bold").pack(anchor="w")
-        label(names, "PC and phone, as one", 11, MUTED).pack(anchor="w")
-        self.nav: dict[str, ctk.CTkFrame] = {}
-        for key, text in (("home", "Home"), ("phone", "My phone"), ("settings", "Settings")):
-            self.nav[key] = self._nav_item(side, key, text)
-        self.version_label = label(side, f"Version {__version__}", 11, MUTED)
-        self.version_label.pack(side="bottom", anchor="w", padx=24, pady=18)
-
+        ctk.CTkLabel(header, text="Mirra", compound="left", image=ctk.CTkImage(logo, logo, size=(36, 36)),
+                     font=font(22, "bold"), text_color=TEXT, padx=8).pack(side="left", padx=(20, 32), pady=12)
+        self.nav = {}
+        for key, text in (("home", "Overview"), ("phone", "My phone"), ("settings", "Settings")):
+            tab = button(header, text, lambda k=key: self.show(k), "ghost", width=108, height=36)
+            tab.pack(side="left", padx=3)
+            self.nav[key] = tab
+        label(header, f"v{__version__}", 12, MUTED).pack(side="right", padx=20)
+        ctk.CTkFrame(root, height=1, corner_radius=0, fg_color=LINE).pack(fill="x")
         self.body = ctk.CTkFrame(root, fg_color=BG, corner_radius=0)
-        self.body.pack(side="left", fill="both", expand=True)
+        self.body.pack(fill="both", expand=True)
         self.pages = {"setup": SetupPage(self), "home": HomePage(self), "phone": PhonePage(self),
                       "settings": SettingsPage(self)}
         self.current = None
@@ -241,26 +224,6 @@ class App:
             self.background(autostart.adopt, lambda moved, _e: moved and self.refresh_soon(slow=True))
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.after(100, self._pump)
-
-    def _nav_item(self, side, key, text):
-        item = ctk.CTkFrame(side, fg_color="transparent", corner_radius=12, height=46, cursor="hand2")
-        item.pack(fill="x", padx=12, pady=2)
-        item.pack_propagate(False)
-        glyph = ctk.CTkLabel(item, text=ICONS[key] if self.icons else "", width=28,
-                             font=ctk.CTkFont(family=self.icons or FONT, size=16), text_color=MUTED)
-        glyph.pack(side="left", padx=(14, 6))
-        name = label(item, text, 14, MUTED, weight="bold")
-        name.pack(side="left")
-        for w in (item, glyph, name):
-            w.bind("<Button-1>", lambda e, k=key: self.show(k))
-            w.bind("<Enter>", lambda e, k=key: self._nav_hover(k, True))
-            w.bind("<Leave>", lambda e, k=key: self._nav_hover(k, False))
-        item.parts = (glyph, name)
-        return item
-
-    def _nav_hover(self, key, on):
-        if key != self.current:
-            self.nav[key].configure(fg_color=CARD if on else "transparent")
 
     # -- plumbing ----------------------------------------------------------------------------------
     def later(self, fn, *args) -> None:
@@ -406,11 +369,8 @@ class App:
         self.current = key
         for k, item in self.nav.items():
             selected = k == key
-            item.configure(fg_color=CARD2 if selected else "transparent")
-            for part in item.parts:
-                part.configure(text_color=TEXT if selected else MUTED)
-            if selected and self.icons:
-                item.parts[0].configure(text_color=CYAN)
+            item.configure(fg_color=ACCENT if selected else "transparent",
+                           hover_color=ACCENT_HI if selected else HOVER, text_color="#ffffff" if selected else TEXT)
         self.pages[key].show()
 
     def close(self):
@@ -704,15 +664,8 @@ class SetupPage(Page):
 
 
 class HomePage(Page):
-    title = "Home"
-
-    # The guide on this page: what to do, one step at a time, each ticked off when Mirra sees it done.
-    STEPS = [
-        ("Put Tailscale on your phone", "The free private network between your phone and this PC."),
-        ("Scan the code with your phone", "It installs Mirra and connects it to this PC."),
-        ("Let this PC see your phone", "One switch in the Mirra app on the phone."),
-        ("Open your phone on this PC", "Use it with your mouse and keyboard."),
-    ]
+    title = "Device overview"
+    STEPS = ("Network", "Pair phone", "Allow sharing", "Open phone")
 
     def build(self):
         # status
@@ -731,15 +684,28 @@ class HomePage(Page):
         self.power.pack(side="right")
         self.power_busy = False
 
+        actions = ctk.CTkFrame(self.content, fg_color="transparent")
+        actions.pack(fill="x", padx=32, pady=(0, 18))
+        button(actions, "Received files", self.app.open_received, "plain", width=140).pack(side="left")
+        self.wake_btn = button(actions, "Wake phone", self.wake_phone, "plain", width=130)
+        self.wake_btn.pack(side="left", padx=8)
+        self.wake_btn.configure(state="disabled")
+        self.wake_note = label(actions, "", 12, MUTED, wrap=360)
+        self.wake_note.pack(side="left", padx=4)
+
         # the guide
-        box = self.section("Connect your phone", "Follow the steps. Each one ticks itself off when it is done.")
-        cols = ctk.CTkFrame(box, fg_color="transparent")
-        cols.pack(fill="x", pady=(16, 0))
-        steps = ctk.CTkFrame(cols, fg_color="transparent", width=330)
-        steps.pack(side="left", anchor="n", fill="y")
-        self.rows = [self._step_row(steps, i, t, s) for i, (t, s) in enumerate(self.STEPS)]
-        self.panel = ctk.CTkFrame(cols, fg_color=CARD2, corner_radius=16)
-        self.panel.pack(side="left", fill="both", expand=True, padx=(22, 0))
+        box = self.section("Connect your phone")
+        self.guide_card = box.master
+        steps = ctk.CTkFrame(box, fg_color="transparent")
+        steps.pack(fill="x", pady=(10, 12))
+        self.rows = []
+        for i, title in enumerate(self.STEPS):
+            steps.grid_columnconfigure(i, weight=1, uniform="steps")
+            tab = button(steps, title, lambda n=i: self._select(n), "plain", height=38)
+            tab.grid(row=0, column=i, sticky="ew", padx=3)
+            self.rows.append(tab)
+        self.panel = ctk.CTkFrame(box, fg_color=CARD2, corner_radius=10)
+        self.panel.pack(fill="x")
         self.panels = [self._panel_tailscale(), self._panel_scan(), self._panel_allow(), self._panel_open()]
         self.done = [False] * 4
         self.selected = None      # a step the user clicked; None = follow the first one not done
@@ -755,25 +721,15 @@ class HomePage(Page):
         button(row, "Update now", self.app.install_update, width=130).pack(side="right")
         self.update_box.master.pack_forget()
 
-        label(self.content, "Closing this window does not stop Mirra; it keeps running in the background.", 12,
-              MUTED).pack(anchor="w", padx=34, pady=(0, 20))
+    def wake_phone(self):
+        local = self.app.local
+        if local is None:
+            return
+        self.wake_note.configure(text="Sending wake request…")
 
-    # -- the step list ------------------------------------------------------------------------------
-    def _step_row(self, parent, i, title, sub):
-        row = ctk.CTkFrame(parent, fg_color="transparent", corner_radius=14, cursor="hand2")
-        row.pack(fill="x", pady=3)
-        badge = ctk.CTkLabel(row, text=str(i + 1), width=34, height=34, corner_radius=17, fg_color=CARD2,
-                             text_color=MUTED, font=font(14, "bold"))
-        badge.pack(side="left", padx=(10, 12), pady=10)
-        texts = ctk.CTkFrame(row, fg_color="transparent")
-        texts.pack(side="left", fill="x", expand=True, pady=8)
-        t = label(texts, title, 14, MUTED, weight="bold")
-        t.pack(anchor="w")
-        s = label(texts, sub, 12, MUTED, wrap=250)
-        s.pack(anchor="w")
-        for w in (row, badge, texts, t, s):
-            w.bind("<Button-1>", lambda e, n=i: self._select(n))
-        return row, badge, t
+        def done(_result, error):
+            self.wake_note.configure(text=str(error) if error else "Wake request sent.")
+        self.app.background(lambda: local.post("/api/phone/input", {"t": "key", "k": "wake"}), done)
 
     def _select(self, n):
         self.selected = n
@@ -785,13 +741,10 @@ class HomePage(Page):
         return next((i for i, d in enumerate(self.done) if not d), 3)
 
     def _show_panel(self, n):
-        for i, (row, badge, title) in enumerate(self.rows):
-            done, current = self.done[i], i == n
-            put(row, fg_color=CARD2 if current else "transparent")
-            put(badge, text="✓" if done else str(i + 1),
-                            fg_color=OK if done else (ACCENT if current else CARD2),
-                            text_color=("#ffffff", "#0b0d12") if done else ("#ffffff" if current else MUTED))
-            put(title, text_color=TEXT if (current or done) else MUTED)
+        for i, tab in enumerate(self.rows):
+            marker = "✓" if self.done[i] else str(i + 1)
+            put(tab, text=f"{marker}   {self.STEPS[i]}", fg_color=ACCENT if i == n else CARD,
+                hover_color=ACCENT_HI if i == n else HOVER, text_color="#ffffff" if i == n else TEXT)
         if self.shown != n:
             for p in self.panels:
                 p.pack_forget()
@@ -816,7 +769,7 @@ class HomePage(Page):
                      "2.  Install it and open it.",
                      "3.  Sign in with the same account as on this PC.",
                      "4.  Switch it on (it asks to add a VPN: tap OK)."):
-            label(texts, line, 13, TEXT, wrap=230).pack(anchor="w", pady=2)
+            label(texts, line, 13, TEXT, wrap=410).pack(anchor="w", pady=2)
         button(p, "Done, next step", lambda: self._select(1), width=160).pack(anchor="e", pady=(14, 0))
         return p
 
@@ -835,7 +788,7 @@ class HomePage(Page):
                      "2.  Tap \"Open Mirra and connect\".",
                      "3.  The first time it downloads Mirra Setup: open it, install it, tap \"Install Mirra\", "
                      "then tap \"Open Mirra and connect\" again."):
-            label(texts, line, 13, TEXT, wrap=230).pack(anchor="w", pady=2)
+            label(texts, line, 13, TEXT, wrap=410).pack(anchor="w", pady=2)
         label(texts, "No camera? In the Mirra app type:", 12, MUTED).pack(anchor="w", pady=(10, 2))
         pills = ctk.CTkFrame(texts, fg_color="transparent")
         pills.pack(anchor="w")
@@ -935,6 +888,7 @@ class HomePage(Page):
         seen = phone.get("app_seen")
         paired = bool(pair.get("paired")) or (seen is not None and seen < 600) or phone.get("connected")
         sharing = bool(phone.get("connected"))
+        put(self.wake_btn, state="normal" if sharing and phone.get("control", True) else "disabled")
         self.done = [paired or sharing, paired or sharing, sharing, False]
         if sharing:
             device = phone.get("device") or "Your phone"
@@ -958,7 +912,7 @@ class HomePage(Page):
         if release:
             put(self.update_text, text=f"Mirra {release.version} is available  (you have {__version__})")
             if not self.update_box.master.winfo_ismapped():
-                self.update_box.master.pack(fill="x", padx=32, pady=(0, 16), before=self.content.winfo_children()[-1])
+                self.update_box.master.pack(fill="x", padx=32, pady=(0, 16), before=self.guide_card)
         elif self.update_box.master.winfo_ismapped():
             self.update_box.master.pack_forget()
 
@@ -1264,6 +1218,8 @@ def main() -> int:
         except Exception:
             pass
     ctk.set_appearance_mode(THEMES[load_theme()])
+    # Draw controls with canvas geometry even when Windows substitutes the bundled shapes font.
+    DrawEngine.preferred_drawing_method = "polygon_shapes"
     root = ctk.CTk()
     App(root)
     root.mainloop()

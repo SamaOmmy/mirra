@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.0
+
+- Redesigned the Windows workspace with top navigation, light and dark teal themes, and a compact pairing guide.
+- Wake the connected phone or open received files directly from Overview. Controls now use canvas geometry for consistent rendering.
+
 ## 0.8.1
 
 - File transfers use larger buffers. Windows shows preparation progress, and Android shows the transfer percentage or bytes transferred.

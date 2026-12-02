@@ -781,6 +781,8 @@ class HomePage(Page):
         qr_box = ctk.CTkFrame(row, fg_color="#ffffff", corner_radius=14)
         qr_box.pack(side="left", anchor="n")
         self.qr = ctk.CTkLabel(qr_box, text="Waiting for Mirra...", text_color="#1d1650", width=190, height=190)
+        blank = Image.new("RGBA", (1, 1))
+        self.empty_qr = ctk.CTkImage(blank, size=(1, 1))
         self.qr.pack(padx=8, pady=8)
         texts = ctk.CTkFrame(row, fg_color="transparent")
         texts.pack(side="left", fill="x", expand=True, padx=(18, 0))
@@ -879,9 +881,8 @@ class HomePage(Page):
                 put(self.qr, image=qr_image(url, 190), text="")
         else:
             put(self.code_pill, text="--- ---")
-            if not server:
-                put(self.qr, image=None, text="Mirra is not\nrunning yet")
-                self.qr_for = None
+            put(self.qr, image=self.empty_qr, text="Preparing QR code…" if server else "Waiting for Mirra…")
+            self.qr_for = None
 
         # the steps that are done: the phone app talked to this PC (paired); the phone shares (switch on)
         phone = snap.get("phone") or {}

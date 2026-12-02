@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.9.0
+## 0.9.1
 
 - Redesigned the Windows workspace with top navigation, light and dark teal themes, and a compact pairing guide.
 - Wake the connected phone or open received files directly from Overview. Controls now use canvas geometry for consistent rendering.

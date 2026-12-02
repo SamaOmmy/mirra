@@ -1,16 +1,43 @@
 """Files both ways: the phone sends to Downloads\\Mirra, the PC's files wait for the phone to fetch them."""
 import io
+import threading
 from urllib.parse import quote
 
 import pytest
+from waitress import create_server
 
 from samantha_mirror import transfer
+from samantha_mirror.client import Local
 from samantha_mirror.phonelink import PhoneHub
 from samantha_mirror.server import create_app
 from samantha_mirror.transfer import Inbox, Outbox, TransferError, safe_name
 from tests.conftest import TOKEN
 
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
+
+
+@pytest.mark.parametrize("size", [0, 1024 * 1024 + 7])
+def test_desktop_upload_progress_and_delivery(cfg, tmp_path, size):
+    hub = PhoneHub()
+    hub.hello({"device": "Phone"})
+    hub.next_commands(timeout=0)
+    app = create_app(cfg, phone=hub, outbox=Outbox(tmp_path / "out"))
+    server = create_server(app, listen="127.0.0.1:0")
+    threading.Thread(target=server.run, daemon=True).start()
+    local = Local()
+    local._base = f"http://127.0.0.1:{server.effective_port}"
+    file = tmp_path / "sample.bin"
+    file.write_bytes(bytes(size))
+    updates = []
+    try:
+        assert local.send_file(file, updates.append)["ok"]
+        [command] = hub.next_commands(timeout=0)
+        with local.stream(f"/api/phone/files/{command['id']}") as response:
+            assert response.read() == file.read_bytes()
+        if size:
+            assert updates[-1].endswith("(100%)")
+    finally:
+        server.close()
 
 
 @pytest.mark.parametrize("sent, saved", [

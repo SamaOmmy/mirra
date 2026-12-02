@@ -331,15 +331,14 @@ class App:
 
         def work():
             for file in files:
-                self.local.send_file(file)
+                self.local.send_file(file, lambda msg: self.later(setattr, self, "busy", msg))
 
         def done(_result, error):
             self.busy = ""
             if error is not None:
                 UpdateDialog.message(self, "Not sent", f"The phone did not get the file: {error}")
             else:
-                self.sent_note = ("Sent. It is in Downloads on the phone." if len(files) == 1 else
-                                  f"Sent {len(files)} files. They are in Downloads on the phone.", time.monotonic())
+                self.sent_note = ("Queued for download on the phone.", time.monotonic())
         self.background(work, done)
 
     def open_received(self) -> None:
@@ -1092,7 +1091,7 @@ class PhonePage(Page):
         put(self.send_btn, state="normal" if phone.get("connected") and not self.app.busy else "disabled")
         note, at = getattr(self.app, "sent_note", ("", 0))
         received = phone.get("received") or []
-        if self.app.busy.startswith("Sending"):
+        if self.app.busy.startswith(("Sending", "Preparing")):
             note = self.app.busy
         elif not note or time.monotonic() - at > 20:
             note = ("Last from the phone: " + ", ".join(f["name"] for f in received[:3])) if received else ""

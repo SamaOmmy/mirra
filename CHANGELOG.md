@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.1
+
+- File transfers use larger buffers. Windows shows preparation progress, and Android shows the transfer percentage or bytes transferred.
+- The Windows phone window can wake a paired phone before video starts. Android still handles unlocking.
+
 ## 0.8.0
 
 New

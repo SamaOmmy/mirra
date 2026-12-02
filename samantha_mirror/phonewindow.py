@@ -297,6 +297,7 @@ class PhoneWindow:
         self.canvas.pack(side="left", fill="both", expand=True)
         glyphs = _icon_font(root)
         buttons = [("\uE72B", "Back  (right click, Esc)", lambda: self.key("back")),
+                   ("\uE706", "Wake phone", self.wake_phone),
                    ("\uE80F", "Home  (middle click)", lambda: self.key("home")),
                    ("\uE7C4", "Recent apps", lambda: self.key("recents")),
                    ("\uE995", "Volume up", lambda: self.key("volup")), ("\uE993", "Volume down", lambda: self.key("voldown")),
@@ -493,6 +494,13 @@ class PhoneWindow:
     def key(self, name: str):
         self.link.send(b"I", {"t": "key", "k": name})
 
+    def wake_phone(self):
+        def done(_result, error):
+            if self.winfo_exists():
+                self._say(str(error) if error else "Wake requested. Android may ask you to unlock on the phone.", 5)
+
+        self.app.background(lambda: self.local.post("/api/phone/input", {"t": "key", "k": "wake"}), done)
+
     def _key(self, event):
         if event.state & 0x4 and event.keysym.lower() == "v":
             return   # Ctrl+V: handled by _paste
@@ -563,14 +571,17 @@ class PhoneWindow:
 
         def work():
             for file in files:
-                self.local.send_file(file)
+                self.local.send_file(file, lambda msg: self.app.later(show_progress, msg))
+
+        def show_progress(message):
+            if self.winfo_exists():
+                self._say(message, 600)
 
         def done(_result, error):
             if not self.winfo_exists():
                 return
             if error is None:
-                self._say("Sent. It is in Downloads on the phone." if len(files) == 1 else
-                          f"Sent {len(files)} files. They are in Downloads on the phone.", 4)
+                self._say("Queued for download on the phone.", 4)
             else:
                 self._say(f"Not sent: {error}", 6)
         self.app.background(work, done)
@@ -590,8 +601,9 @@ class PhoneWindow:
         menu = tk.Menu(self.win, tearoff=0, bg="#141721", fg="#f1f3f8", activebackground="#7c5cff",
                        activeforeground="#ffffff", bd=0)
         for text, name in (("Notifications", "notifications"), ("Quick settings", "quicksettings"),
-                           ("Lock the phone", "lock"), ("Power menu", "power"), ("Wake the screen", "wake")):
+                           ("Lock the phone", "lock"), ("Power menu", "power")):
             menu.add_command(label=text, command=lambda n=name: self.key(n))
+        menu.add_command(label="Wake phone", command=self.wake_phone)
         menu.add_separator()
         menu.add_command(label="Paste this PC's clipboard  (Ctrl+V)", command=self._paste)
         menu.add_command(label="Send a file to the phone...", command=self.pick_files)

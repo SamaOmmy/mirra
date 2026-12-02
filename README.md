@@ -106,6 +106,13 @@ Standard / High / Maximum). Its title bar shows the phone's battery.
 
 Up to 1 GB per file. Sending to the phone needs *This phone on your PC* switched on in the phone app.
 
+On Windows, the percentage shows how much of the file Mirra has prepared. On Android, the Files notification shows
+upload or download progress. For files an Android app shares without a size, it shows the amount transferred.
+
+To wake a sleeping phone, click **Wake phone** in the phone window toolbar. The phone must be connected with
+**Let the PC tap and type** enabled. Android can hide the lock screen or stop sharing when the phone locks.
+If the unlock prompt is hidden, unlock on the phone before continuing.
+
 **Notifications on the PC:** your phone's notifications pop up at the bottom right of the PC as they arrive (*Open
 phone* opens the phone window), and *My phone* lists the latest ones with the phone's battery. The phone decides:
 *Notifications on the PC* in the phone app (on by default). The PC can turn the pop-ups off (*My phone*). Mirra skips

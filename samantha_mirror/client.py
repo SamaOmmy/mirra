@@ -1,5 +1,7 @@
 """The Samantha window talking to the server on this same PC, through the same API the phone app uses."""
 import json
+import os
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -69,16 +71,32 @@ class Local:
     def stream(self, path: str, timeout: float = 10):
         return self._open("GET", path, timeout=timeout)
 
-    def send_file(self, file: Path) -> dict:
+    def send_file(self, file: Path, progress=None) -> dict:
         """Sends a file to the phone (server.py: /api/phone/send), streamed, not read into memory."""
         try:
             base = self.base()
         except tailscale.BindError as exc:
             raise Offline(str(exc))
         with open(file, "rb") as body:
-            request = urllib.request.Request(base + "/api/phone/send", data=body, method="POST", headers={
+            size = os.fstat(body.fileno()).st_size
+
+            def chunks():
+                sent = 0
+                last_update = 0.0
+                while sent < size:
+                    block = body.read(min(256 * 1024, size - sent))
+                    if not block:
+                        raise OSError("The file changed during the transfer. Send it again.")
+                    yield block
+                    sent += len(block)
+                    now = time.monotonic()
+                    if progress and size and (sent == size or now - last_update >= 0.4):
+                        progress(f"Preparing {file.name} for the phone ({min(100, sent * 100 // size)}%)")
+                        last_update = now
+
+            request = urllib.request.Request(base + "/api/phone/send", data=chunks(), method="POST", headers={
                 "Authorization": f"Bearer {self.cfg.token}", "Content-Type": "application/octet-stream",
-                "Content-Length": str(file.stat().st_size), "X-File-Name": quote(file.name)})
+                "Content-Length": str(size), "X-File-Name": quote(file.name)})
             try:
                 with urllib.request.urlopen(request, timeout=120) as resp:
                     return json.loads(resp.read() or b"{}")

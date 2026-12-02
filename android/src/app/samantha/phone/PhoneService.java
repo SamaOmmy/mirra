@@ -495,6 +495,7 @@ public class PhoneService extends AccessibilityService {
         PhoneService s = instance;
         if (s == null || !s.prefs.control()) return;
         s.main.post(() -> {
+            if (!s.running || !s.prefs.control() || s.prefs.paused()) return;
             try {
                 s.perform(c.optString("t"), c);
             } catch (Exception e) {

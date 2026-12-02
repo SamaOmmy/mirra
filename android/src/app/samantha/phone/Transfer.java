@@ -17,6 +17,7 @@ import android.webkit.MimeTypeMap;
 import org.json.JSONObject;
 
 import java.io.IOException;
+import java.io.BufferedOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
@@ -50,7 +51,7 @@ final class Transfer {
                 String name = displayName(c, uri);
                 notify(c, id, "Sending " + name + " to " + pc + "...", null, true, null);
                 try {
-                    upload(c, prefs, uri, name);
+                    upload(c, prefs, uri, name, id, "Sending " + name + " to " + pc);
                     sent++;
                     last = name;
                 } catch (IOException | RuntimeException e) {
@@ -67,7 +68,7 @@ final class Transfer {
         return true;
     }
 
-    private static void upload(Context c, Prefs prefs, Uri uri, String name) throws IOException {
+    private static void upload(Context c, Prefs prefs, Uri uri, String name, int id, String title) throws IOException {
         long size = size(c, uri);
         HttpURLConnection conn = Net.open("POST", prefs.server() + "/api/phone/upload", prefs.token(), 120000);
         try {
@@ -76,9 +77,10 @@ final class Transfer {
             conn.setRequestProperty("X-File-Name", URLEncoder.encode(name, "UTF-8").replace("+", "%20"));
             if (size >= 0) conn.setFixedLengthStreamingMode(size);
             else conn.setChunkedStreamingMode(256 * 1024);
-            try (InputStream in = c.getContentResolver().openInputStream(uri); OutputStream out = conn.getOutputStream()) {
+            try (InputStream in = c.getContentResolver().openInputStream(uri);
+                 OutputStream out = new BufferedOutputStream(conn.getOutputStream(), 256 * 1024)) {
                 if (in == null) throw new IOException("the file can't be read");
-                copy(in, out);
+                copy(in, out, c, id, title, size);
             }
             Net.check(conn);
         } finally {
@@ -105,9 +107,11 @@ final class Transfer {
                 item = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
                 if (item == null) throw new IOException("there is no room in Downloads");
                 HttpURLConnection conn = Net.stream(url, token, 60000);
-                try (InputStream in = conn.getInputStream(); OutputStream out = resolver.openOutputStream(item)) {
-                    if (out == null) throw new IOException("Downloads can't be written");
-                    copy(in, out);
+                try (InputStream in = conn.getInputStream(); OutputStream file = resolver.openOutputStream(item)) {
+                    if (file == null) throw new IOException("Downloads can't be written");
+                    try (OutputStream out = new BufferedOutputStream(file, 256 * 1024)) {
+                        copy(in, out, c, id, "Receiving " + name + " from " + pc, conn.getContentLengthLong());
+                    }
                 } finally {
                     conn.disconnect();
                 }
@@ -149,13 +153,30 @@ final class Transfer {
         return type == null ? "application/octet-stream" : type;
     }
 
-    private static void copy(InputStream in, OutputStream out) throws IOException {
+    private static void copy(InputStream in, OutputStream out, Context c, int id, String title, long size) throws IOException {
         byte[] buf = new byte[256 * 1024];
+        long done = 0, lastUpdate = 0;
         int n;
-        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        while ((n = in.read(buf)) > 0) {
+            out.write(buf, 0, n);
+            done += n;
+            long now = android.os.SystemClock.elapsedRealtime();
+            if (now - lastUpdate >= 500) {
+                int percent = size > 0 ? (int) Math.min(99, done * 100 / size) : -1;
+                String detail = android.text.format.Formatter.formatFileSize(c, done);
+                if (percent >= 0) detail = percent + "%  ·  " + detail;
+                notify(c, id, title, detail, true, null, percent);
+                lastUpdate = now;
+            }
+        }
+        if (size >= 0 && done != size) throw new IOException("The transfer was incomplete. Try again.");
     }
 
     private static void notify(Context c, int id, String title, String text, boolean ongoing, Intent tap) {
+        notify(c, id, title, text, ongoing, tap, -1);
+    }
+
+    private static void notify(Context c, int id, String title, String text, boolean ongoing, Intent tap, int percent) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Files", NotificationManager.IMPORTANCE_DEFAULT));
         Notification.Builder n = new Notification.Builder(c, CHANNEL)
@@ -165,7 +186,7 @@ final class Transfer {
                 .setOnlyAlertOnce(true)
                 .setAutoCancel(!ongoing);
         if (text != null) n.setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text));
-        if (ongoing) n.setProgress(0, 0, true);
+        if (ongoing) n.setProgress(100, Math.max(0, percent), percent < 0);
         if (tap != null) n.setContentIntent(PendingIntent.getActivity(c, id, tap, PendingIntent.FLAG_IMMUTABLE));
         nm.notify(id, n.build());
     }

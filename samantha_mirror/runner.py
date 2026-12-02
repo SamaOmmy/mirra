@@ -129,7 +129,7 @@ def serve_forever(cfg: config.Config) -> int:
             # send_bytes=1 so each JPEG frame is flushed immediately instead of buffered.
             app = create_app(cfg, phone=hub, auth=auth, inbox=inbox, outbox=outbox)
             server = create_server(app, listen=listen, threads=2 * cfg.max_clients + 4,
-                                   send_bytes=1, ident="samantha-mirror", **PROXY_TRUST)
+                                   recv_bytes=256 * 1024, send_bytes=1, ident="samantha-mirror", **PROXY_TRUST)
         except OSError as exc:
             if address_not_ready(exc) and time.monotonic() < deadline:
                 log.warning("Address %s is not usable yet (%s). Retrying...", ip, exc)
